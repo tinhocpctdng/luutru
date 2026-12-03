@@ -89,6 +89,17 @@ function getPositionLabel(pos) {
   return POSITION_LABELS[pos] || "";
 }
 
+function getCategoryLabel(categoryValue) {
+  if (!categoryValue) return "Khác";
+  if (typeof CATEGORY_GROUPS !== "undefined" && Array.isArray(CATEGORY_GROUPS)) {
+    for (const group of CATEGORY_GROUPS) {
+      const found = (group.options || []).find(opt => opt.value === categoryValue);
+      if (found) return found.text;
+    }
+  }
+  return categoryValue;
+}
+
 // Trích xuất File ID từ URL Google Drive
 function extractDriveFileId(url) {
   const str = String(url || "");

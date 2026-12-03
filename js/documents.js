@@ -136,7 +136,7 @@ async function handleUpload(e) {
 // 2. Lấy danh sách hồ sơ cá nhân
 async function loadMySubmissions() {
   const { data } = await client.from("submissions")
-    .select("id, week_no, grade, title, file_name, submitted_at, status, file_url")
+    .select("id, week_no, grade, category, title, file_name, submitted_at, status, file_url")
     .eq("teacher_id", currentUser.id)
     .is("deleted_at", null)
     .order("submitted_at", { ascending: false })
@@ -145,7 +145,7 @@ async function loadMySubmissions() {
   const tbody = document.getElementById("my-docs-body");
   tbody.innerHTML = "";
   if (!data || data.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-slate-400 italic">Chưa có tài liệu nào được tải lên.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-slate-400 italic">Chưa có tài liệu nào được tải lên.</td></tr>`;
     return;
   }
 
@@ -156,6 +156,7 @@ async function loadMySubmissions() {
     tr.innerHTML = `
       <td class="p-3.5 font-semibold text-slate-700">Tuần ${escapeHTML(item.week_no || "-")}</td>
       <td class="p-3.5 text-slate-600">${item.grade ? "Khối " + escapeHTML(item.grade) : "Toàn trường"}</td>
+      <td class="p-3.5 text-slate-600">${escapeHTML(getCategoryLabel(item.category))}</td>
       <td class="p-3.5 font-medium text-slate-900">${escapeHTML(item.title)}</td>
       <td class="p-3.5 text-slate-500">${new Date(item.submitted_at).toLocaleDateString("vi-VN")}</td>
       <td class="p-3.5">
