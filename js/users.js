@@ -86,12 +86,13 @@ function renderUsersTable(usersList) {
       <td class="p-3.5 font-bold text-blue-700">${escapeHTML(displayCode || "N/A")}</td>
       <td class="p-3.5 text-slate-600">${user.role === "admin" ? '<span class="text-slate-400 italic">- Ban Giám Hiệu -</span>' : escapeHTML(user.department)}</td>
       <td class="p-3.5">${roleLabel}${extraPos}</td>
-      <td class="p-3.5 text-right space-x-2">
+      <td class="p-3.5 text-right space-x-1.5 whitespace-nowrap">
         <button data-id="${safeUid}" data-name="${escapeHTML(user.full_name)}" data-dept="${escapeHTML(user.department)}" data-role="${escapeHTML(user.role)}" data-pos="${escapeHTML(user.position || "none")}"
                 onclick="openEditModalFromBtn(this)"
-                class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1 rounded-lg text-xs font-semibold transition">Sửa</button>
+                class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1 rounded-lg text-xs font-semibold transition">Sửa</button>
+        ${user.id !== currentUser.id ? `<button data-id="${safeUid}" data-name="${escapeHTML(user.full_name)}" data-code="${escapeHTML(displayCode || "N/A")}" onclick="openResetPasswordModalFromBtn(this)" class="bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 px-2.5 py-1 rounded-lg text-xs font-semibold transition">Cấp lại MK</button>` : ""}
         <button onclick="deleteUserProfile('${safeUid}')"
-                class="bg-red-50 hover:bg-red-100 text-red-600 px-3 py-1 rounded-lg text-xs font-semibold transition">Xóa</button>
+                class="bg-red-50 hover:bg-red-100 text-red-600 px-2.5 py-1 rounded-lg text-xs font-semibold transition">Xóa</button>
       </td>
     `;
     tbody.appendChild(tr);
@@ -246,6 +247,95 @@ function openEditModal(id, name, dept, role, pos) {
 
 function closeEditModal() {
   document.getElementById("edit-user-modal").classList.add("hidden");
+}
+
+function openResetPasswordModalFromBtn(btn) {
+  const id = btn.getAttribute("data-id");
+  const name = btn.getAttribute("data-name") || "";
+  const code = btn.getAttribute("data-code") || "";
+
+  document.getElementById("reset_pw_user_id").value = id;
+  document.getElementById("reset_pw_user_label").innerText = `Tài khoản: ${name} (Mã GV: ${code})`;
+
+  const pwEl = document.getElementById("reset_pw_input");
+  const showChk = document.getElementById("show_reset_pw");
+  const forceChk = document.getElementById("reset_pw_force_change");
+  if (pwEl) {
+    pwEl.value = "";
+    pwEl.type = "password";
+  }
+  if (showChk) showChk.checked = false;
+  if (forceChk) forceChk.checked = true;
+
+  document.getElementById("reset-pw-modal").classList.remove("hidden");
+}
+
+function closeResetPasswordModal() {
+  document.getElementById("reset-pw-modal").classList.add("hidden");
+}
+
+function generateTempPassword() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz";
+  const nums = "23456789";
+  const syms = "@#$!";
+  const pick = (pool) => pool[Math.floor(Math.random() * pool.length)];
+  const temp = "Pct" + pick(syms) + pick(nums) + pick(nums) + pick(chars) + pick(nums);
+
+  const pwEl = document.getElementById("reset_pw_input");
+  const showChk = document.getElementById("show_reset_pw");
+  if (pwEl) {
+    pwEl.value = temp;
+    pwEl.type = "text";
+  }
+  if (showChk) showChk.checked = true;
+}
+
+async function submitAdminResetPassword() {
+  const targetUserId = document.getElementById("reset_pw_user_id").value;
+  const newPassword = document.getElementById("reset_pw_input").value;
+  const forceChange = Boolean(document.getElementById("reset_pw_force_change")?.checked);
+  const labelText = document.getElementById("reset_pw_user_label").innerText;
+  const btn = document.getElementById("btn-confirm-reset-pw");
+
+  if (!newPassword || newPassword.length < 6) {
+    return alert("Mật khẩu cấp lại phải có ít nhất 6 ký tự!");
+  }
+  if (newPassword === "123456" || newPassword === "12345678") {
+    return alert("Vì lý do bảo mật, không đặt mật khẩu tạm là 123456 hoặc 12345678!");
+  }
+
+  btn.disabled = true;
+  btn.innerText = "Đang cấp lại...";
+
+  try {
+    const { data: { session } } = await client.auth.getSession();
+    const formData = new URLSearchParams({
+      action: "adminResetPassword",
+      targetUserId: targetUserId,
+      newPassword: newPassword,
+      forceChange: forceChange ? "true" : "false",
+      accessToken: session ? session.access_token : ""
+    });
+
+    const res = await postToAppsScriptWithRetry(formData, btn, 2);
+    if (!res.success) {
+      throw new Error(res.error || "Không thể cấp lại mật khẩu");
+    }
+
+    alert(
+      `Đã cấp lại mật khẩu thành công!\n` +
+      `${labelText}\n` +
+      `Mật khẩu mới: ${newPassword}\n\n` +
+      (forceChange ? "Giáo viên sẽ được yêu cầu đổi mật khẩu ngay khi đăng nhập lại." : "")
+    );
+    closeResetPasswordModal();
+    loadAllUsers();
+  } catch (err) {
+    alert("Lỗi cấp lại mật khẩu: " + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.innerText = "Cấp lại mật khẩu";
+  }
 }
 
 async function saveUserUpdate() {
