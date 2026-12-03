@@ -88,7 +88,7 @@ async function saveNewPassword() {
   const btn = document.getElementById("btn-save-password");
 
   if (otpEmail && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(otpEmail) || otpEmail.endsWith("@noibo.edu.vn"))) {
-    return alert("Vui lòng nhập đúng định dạng Gmail thật (VD: giaovien@gmail.com)!");
+    return alert("Vui lòng nhập đúng định dạng Gmail (VD: giaovien@gmail.com)!");
   }
 
   // Cho phép chỉ cập nhật Gmail khôi phục nếu không bị bắt buộc đổi mật khẩu và để trống ô mật khẩu
