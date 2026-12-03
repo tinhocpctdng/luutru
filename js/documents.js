@@ -2,6 +2,21 @@
 // NỘP HỒ SƠ, HỒ SƠ CÁ NHÂN & KHO CHUNG TOÀN TRƯỜNG
 // ==========================================
 
+// Thu hồi tệp rác trên Google Drive nếu bước ghi DB Supabase thất bại
+async function rollbackDriveUpload(fileId, accessToken) {
+  if (!fileId) return;
+  try {
+    const formData = new URLSearchParams({
+      action: "rollbackUpload",
+      fileId: String(fileId),
+      accessToken: accessToken || ""
+    });
+    await postToAppsScriptWithRetry(formData, null, 1);
+  } catch (rollbackErr) {
+    console.warn("Không thể tự động thu hồi tệp trên Drive:", rollbackErr);
+  }
+}
+
 // 1. Tải file lên Google Drive qua Google Apps Script
 async function handleUpload(e) {
   e.preventDefault();
@@ -61,7 +76,10 @@ async function handleUpload(e) {
       status: isSharedDoc ? "approved" : "pending"
     });
 
-    if (dbError) throw new Error("Lỗi lưu DB Supabase: " + dbError.message);
+    if (dbError) {
+      await rollbackDriveUpload(result.fileId, session ? session.access_token : "");
+      throw new Error("Lỗi lưu DB Supabase (đã thu hồi tệp trên Drive): " + dbError.message);
+    }
 
     alert("Đã nộp hồ sơ thành công vào Kho lưu trữ của nhà trường!");
     fileInput.value = "";
@@ -82,9 +100,11 @@ async function handleUpload(e) {
 // 2. Lấy danh sách hồ sơ cá nhân
 async function loadMySubmissions() {
   const { data } = await client.from("submissions")
-    .select("*")
+    .select("id, week_no, grade, title, submitted_at, status, file_url")
     .eq("teacher_id", currentUser.id)
-    .order("submitted_at", { ascending: false });
+    .is("deleted_at", null)
+    .order("submitted_at", { ascending: false })
+    .limit(200);
 
   const tbody = document.getElementById("my-docs-body");
   tbody.innerHTML = "";
@@ -152,7 +172,19 @@ async function deleteSubmissionAndDrive(id, confirmMessage) {
     }
   }
 
-  const { error } = await client.from("submissions").delete().eq("id", id);
+  let error = null;
+  if (userProfile && userProfile.role === "admin") {
+    // Admin xóa hồ sơ bằng Soft Delete để giữ vết lịch sử & Audit Log
+    const res = await client
+      .from("submissions")
+      .update({ deleted_at: new Date().toISOString(), deleted_by: currentUser.id })
+      .eq("id", id);
+    error = res.error;
+  } else {
+    // Giáo viên xóa bài đang chờ duyệt của chính mình để nộp lại
+    const res = await client.from("submissions").delete().eq("id", id);
+    error = res.error;
+  }
   if (error) {
     alert("Lỗi khi xóa dữ liệu: " + error.message);
     return false;
@@ -177,9 +209,11 @@ async function loadSharedDocs(subCategory = null, customTitle = null) {
   if (titleEl && customTitle) titleEl.innerText = customTitle;
 
   let query = client.from("submissions")
-    .select("*")
+    .select("id, title, teacher_name, submitted_at, file_url, category")
     .like("storage_path", "00_cong-khai/%")
-    .order("submitted_at", { ascending: false });
+    .is("deleted_at", null)
+    .order("submitted_at", { ascending: false })
+    .limit(200);
 
   if (subCategory) {
     query = query.eq("category", subCategory);
@@ -257,7 +291,8 @@ async function handleUploadTemplate(e) {
     });
 
     if (dbError) {
-      throw new Error("Tệp đã lên Drive nhưng lỗi lưu Database Supabase: " + dbError.message);
+      await rollbackDriveUpload(result.fileId, session ? session.access_token : "");
+      throw new Error("Lỗi lưu Database Supabase (đã thu hồi tệp trên Drive): " + dbError.message);
     }
 
     alert("Đã đăng tải biểu mẫu lên kho chung thành công!");

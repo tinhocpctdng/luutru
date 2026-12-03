@@ -3,7 +3,11 @@
 // ==========================================
 
 async function loadAllUsers() {
-  const { data, error } = await client.from("profiles").select("*").order("created_at", { ascending: false });
+  const { data, error } = await client
+    .from("profiles")
+    .select("*")
+    .is("deleted_at", null)
+    .order("created_at", { ascending: false });
   const tbody = document.getElementById("users-body");
 
   if (error) {
@@ -140,12 +144,12 @@ function updateBulkActionUI() {
 
 function formatUsersForExcel(users) {
   return users.map(user => ({
-    "Mã GV": cleanTeacherCode(user.email),
+    "Mã GV": sanitizeExcelCell(cleanTeacherCode(user.email)),
     "Mật khẩu": "",
-    "Họ và tên": user.full_name,
-    "Tổ bộ môn": user.role === "admin" ? "Không áp dụng" : user.department,
-    "Quyền hạn": getRoleLabel(user.role),
-    "Chức vụ kiêm nhiệm": getPositionLabel(user.position)
+    "Họ và tên": sanitizeExcelCell(user.full_name),
+    "Tổ bộ môn": sanitizeExcelCell(user.role === "admin" ? "Không áp dụng" : user.department),
+    "Quyền hạn": sanitizeExcelCell(getRoleLabel(user.role)),
+    "Chức vụ kiêm nhiệm": sanitizeExcelCell(getPositionLabel(user.position))
   }));
 }
 
@@ -164,7 +168,11 @@ function exportSelectedUsersToExcel() {
 }
 
 async function exportUsersToExcel() {
-  const { data, error } = await client.from("profiles").select("*").order("created_at", { ascending: false });
+  const { data, error } = await client
+    .from("profiles")
+    .select("*")
+    .is("deleted_at", null)
+    .order("created_at", { ascending: false });
   if (error) return alert("Lỗi tải dữ liệu: " + error.message);
   downloadUsersWorkbook(data || [], "DanhSachGiaoVien", "DanhSachGiaoVien.xlsx");
 }
@@ -200,10 +208,11 @@ async function bulkDeleteSelectedUsers() {
     return alert("Bạn không thể tự xóa tài khoản của chính mình đang đăng nhập!");
   }
 
-  if (!confirm(`CẢNH BÁO: Bạn có chắc chắn muốn xóa ${idsToDelete.length} tài khoản đã chọn khỏi hệ thống?`)) return;
+  if (!confirm(`CẢNH BÁO: Bạn có chắc chắn muốn vô hiệu hóa ${idsToDelete.length} tài khoản đã chọn? (Hồ sơ cũ của giáo viên vẫn được giữ an toàn)`)) return;
 
+  // Dùng Soft Delete để không làm mất hồ sơ lịch sử (tương thích ON DELETE RESTRICT)
   const { error } = await client.from("profiles")
-    .delete()
+    .update({ deleted_at: new Date().toISOString(), deleted_by: currentUser.id })
     .in("id", idsToDelete);
 
   if (error) {
@@ -339,10 +348,12 @@ async function deleteUserProfile(id) {
     return alert("Bạn không thể tự xóa tài khoản của chính mình đang đăng nhập!");
   }
 
-  const confirmDelete = confirm("CẢNH BÁO: Hành động này sẽ xóa hồ sơ giáo viên khỏi danh sách hệ thống. Bạn có chắc chắn xóa?");
+  const confirmDelete = confirm("CẢNH BÁO: Hành động này sẽ vô hiệu hóa tài khoản giáo viên khỏi hệ thống (hồ sơ cũ vẫn được bảo toàn). Bạn có chắc chắn?");
   if (!confirmDelete) return;
 
-  const { error } = await client.from("profiles").delete().eq("id", id);
+  const { error } = await client.from("profiles")
+    .update({ deleted_at: new Date().toISOString(), deleted_by: currentUser.id })
+    .eq("id", id);
 
   if (error) {
     alert("Lỗi xóa tài khoản: " + error.message);
@@ -409,7 +420,7 @@ async function importUsersFromExcel(e) {
         const { data: existingUser } = await client
           .from("profiles")
           .select("id")
-          .or(`email.ilike.${teacherCode},email.eq.${authEmail}`)
+          .in("email", [teacherCode, authEmail])
           .maybeSingle();
 
         if (existingUser) {

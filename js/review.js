@@ -2,11 +2,25 @@
 // DUYỆT HỒ SƠ & XUẤT BÁO CÁO TIẾN ĐỘ (.XLSX)
 // ==========================================
 
-async function loadReviewSubmissions() {
+const REVIEW_PAGE_SIZE = 50;
+let reviewCurrentPage = 1;
+
+function changeReviewPage(delta) {
+  reviewCurrentPage = Math.max(1, reviewCurrentPage + delta);
+  loadReviewSubmissions(false);
+}
+
+async function loadReviewSubmissions(resetPage = false) {
+  if (resetPage) reviewCurrentPage = 1;
+
+  const from = (reviewCurrentPage - 1) * REVIEW_PAGE_SIZE;
+  const to = from + REVIEW_PAGE_SIZE - 1;
+
   let query = client.from("submissions")
-    .select("*")
+    .select("id, teacher_name, department, grade, week_no, title, status, file_url, submitted_at", { count: "exact" })
+    .is("deleted_at", null)
     .order("submitted_at", { ascending: false })
-    .limit(2000);
+    .range(from, to);
 
   if (userProfile.role === "hod" || userProfile.role === "vice_hod") {
     query = query.eq("department", userProfile.department);
@@ -29,13 +43,27 @@ async function loadReviewSubmissions() {
     query = query.eq("status", selectedStatus);
   }
 
-  const { data, error } = await query;
+  const { data, count, error } = await query;
   const tbody = document.getElementById("review-body");
+  const pagBar = document.getElementById("review-pagination");
   tbody.innerHTML = "";
 
   if (error || !data || data.length === 0) {
     tbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-slate-400 italic">Không tìm thấy hồ sơ nào phù hợp với bộ lọc</td></tr>`;
+    if (pagBar) pagBar.classList.add("hidden");
     return;
+  }
+
+  const totalCount = Number(count || data.length);
+  const totalPages = Math.max(1, Math.ceil(totalCount / REVIEW_PAGE_SIZE));
+  if (pagBar) {
+    pagBar.classList.toggle("hidden", totalPages <= 1);
+    const infoEl = document.getElementById("review-page-info");
+    const prevBtn = document.getElementById("review-prev-btn");
+    const nextBtn = document.getElementById("review-next-btn");
+    if (infoEl) infoEl.innerText = `Trang ${reviewCurrentPage} / ${totalPages} (Tổng ${totalCount} hồ sơ)`;
+    if (prevBtn) prevBtn.disabled = reviewCurrentPage <= 1;
+    if (nextBtn) nextBtn.disabled = reviewCurrentPage >= totalPages;
   }
 
   data.forEach(item => {
@@ -64,9 +92,19 @@ async function loadReviewSubmissions() {
 }
 
 async function approveSubmission(id) {
-  const { error } = await client.from("submissions").update({ status: "approved" }).eq("id", id);
+  const { data, error } = await client
+    .from("submissions")
+    .update({ status: "approved" })
+    .eq("id", id)
+    .eq("status", "pending")
+    .select("id")
+    .maybeSingle();
+
   if (error) {
     alert("Lỗi khi duyệt: " + error.message);
+  } else if (!data) {
+    alert("Hồ sơ này đã được duyệt trước đó bởi quản lý khác!");
+    loadReviewSubmissions();
   } else {
     loadReviewSubmissions();
     loadMySubmissions();
@@ -75,43 +113,40 @@ async function approveSubmission(id) {
 }
 
 async function exportProgressReport() {
-  const { data: profiles, error: profileErr } = await client.from("profiles").select("*");
-  if (profileErr) return alert("Lỗi tải danh sách giáo viên: " + profileErr.message);
-
-  const { data: submissions, error: subErr } = await client.from("submissions").select("*").range(0, 9999);
-  if (subErr) return alert("Lỗi tải danh sách nộp bài: " + subErr.message);
-
-  let targetProfiles = profiles.filter(p => p.role !== "admin");
+  let targetDept = null;
   let reportTitle = "BaoCaoTienDo_ToanTruong";
 
   if (userProfile.role === "hod" || userProfile.role === "vice_hod") {
-    targetProfiles = targetProfiles.filter(p => p.department === userProfile.department);
+    targetDept = userProfile.department;
     reportTitle = `BaoCaoTienDo_${toSlug(userProfile.department)}`;
   } else if (userProfile.role === "admin") {
     const selectedDept = document.getElementById("filter_department").value;
     if (selectedDept && selectedDept !== "all") {
-      targetProfiles = targetProfiles.filter(p => p.department === selectedDept);
+      targetDept = selectedDept;
       reportTitle = `BaoCaoTienDo_${toSlug(selectedDept)}`;
     }
   }
 
-  const reportData = targetProfiles.map(teacher => {
-    const teacherSubs = submissions.filter(s => s.teacher_id === teacher.id);
-    const totalSubmitted = teacherSubs.length;
-    const hasLessonPlan = teacherSubs.some(s => s.category === "giao-an");
-    const weeksList = [...new Set(teacherSubs.map(s => s.week_no).filter(Boolean))]
-      .sort((a, b) => a - b)
-      .join(", ");
+  // Dùng hàm RPC tổng hợp trực tiếp trong PostgreSQL (đủ 100% số bài cả năm, không bị cắt 1.000 dòng)
+  const { data: rows, error } = await client.rpc("get_progress_report", {
+    p_department: targetDept
+  });
 
+  if (error) {
+    return alert("Lỗi tải báo cáo tiến độ (hãy đảm bảo đã chạy SQL Bước 1): " + error.message);
+  }
+
+  const reportData = (rows || []).map(teacher => {
+    const totalSubmitted = Number(teacher.total_submitted || 0);
     return {
-      "Họ và tên": teacher.full_name,
-      "Mã GV": cleanTeacherCode(teacher.email) || "N/A",
-      "Tổ bộ môn": teacher.department,
-      "Chức vụ": getRoleLabel(teacher.role),
+      "Họ và tên": sanitizeExcelCell(teacher.full_name),
+      "Mã GV": sanitizeExcelCell(cleanTeacherCode(teacher.email) || "N/A"),
+      "Tổ bộ môn": sanitizeExcelCell(teacher.department),
+      "Chức vụ": sanitizeExcelCell(getRoleLabel(teacher.role)),
       "Kiêm nhiệm": teacher.position === "gvcn" ? "GVCN" : (teacher.position === "doan" ? "Cán bộ Đoàn" : ""),
       "Tổng số bài đã nộp": totalSubmitted,
-      "Đã nộp Giáo án": hasLessonPlan ? "Đã nộp" : "Chưa nộp",
-      "Các tuần đã nộp": weeksList || "Không có",
+      "Đã nộp Giáo án": teacher.has_lesson_plan ? "Đã nộp" : "Chưa nộp",
+      "Các tuần đã nộp": sanitizeExcelCell(teacher.weeks_submitted || "Không có"),
       "Trạng thái chung": totalSubmitted > 0 ? "Đã tham gia nộp bài" : "Chưa nộp bài nào"
     };
   });

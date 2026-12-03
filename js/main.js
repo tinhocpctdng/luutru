@@ -114,10 +114,10 @@ async function loadFooterStats() {
 
   try {
     const [usersRes, totalRes, approvedRes, sharedRes] = await Promise.all([
-      client.from("profiles").select("id", { count: "exact", head: true }),
-      client.from("submissions").select("id", { count: "exact", head: true }),
-      client.from("submissions").select("id", { count: "exact", head: true }).eq("status", "approved"),
-      client.from("submissions").select("id", { count: "exact", head: true }).like("storage_path", "00_cong-khai/%")
+      client.from("profiles").select("id", { count: "exact", head: true }).is("deleted_at", null),
+      client.from("submissions").select("id", { count: "exact", head: true }).is("deleted_at", null),
+      client.from("submissions").select("id", { count: "exact", head: true }).is("deleted_at", null).eq("status", "approved"),
+      client.from("submissions").select("id", { count: "exact", head: true }).is("deleted_at", null).like("storage_path", "00_cong-khai/%")
     ]);
 
     const setEl = (id, val) => {

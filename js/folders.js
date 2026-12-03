@@ -165,12 +165,22 @@ async function openFolderNode(folderId, parentName, categoryValue, categoryName,
 
   switchTab("folder-view");
   scrollToRightContent();
-  await reloadCurrentFolderNode();
+  await reloadCurrentFolderNode(true);
 }
 
-// Tải và lọc danh sách hồ sơ của thư mục đang mở
-async function reloadCurrentFolderNode() {
+const FOLDER_PAGE_SIZE = 50;
+let folderCurrentPage = 1;
+
+function changeFolderPage(delta) {
+  folderCurrentPage = Math.max(1, folderCurrentPage + delta);
+  reloadCurrentFolderNode(false);
+}
+
+// Tải và lọc danh sách hồ sơ của thư mục đang mở (phân trang 50 dòng/trang)
+async function reloadCurrentFolderNode(resetPage = false) {
   if (!currentFolderContext) return;
+  if (resetPage) folderCurrentPage = 1;
+
   const { folderId, parentName, categoryValue, categoryName } = currentFolderContext;
 
   const folderDeptFilter = document.getElementById("folder_filter_department");
@@ -191,13 +201,18 @@ async function reloadCurrentFolderNode() {
   document.getElementById("folder-view-title").innerHTML = `<span>📂 ${escapeHTML(categoryName)}</span> ${deptBadgeHtml}`;
 
   const tbody = document.getElementById("folder-docs-body");
+  const pagBar = document.getElementById("folder-pagination");
   tbody.innerHTML = `<tr><td colspan="6" class="p-4 text-center text-slate-400">Đang tải dữ liệu thư mục...</td></tr>`;
 
+  const from = (folderCurrentPage - 1) * FOLDER_PAGE_SIZE;
+  const to = from + FOLDER_PAGE_SIZE - 1;
+
   let query = client.from("submissions")
-    .select("*")
+    .select("id, teacher_name, department, grade, week_no, title, status, file_url, submitted_at", { count: "exact" })
     .eq("category", categoryValue)
+    .is("deleted_at", null)
     .order("submitted_at", { ascending: false })
-    .limit(2000);
+    .range(from, to);
 
   if (userProfile.role === "teacher") {
     query = query.eq("teacher_id", currentUser.id);
@@ -207,12 +222,25 @@ async function reloadCurrentFolderNode() {
     query = query.eq("department", selectedDept);
   }
 
-  const { data, error } = await query;
+  const { data, count, error } = await query;
   tbody.innerHTML = "";
 
   if (error || !data || data.length === 0) {
     tbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-slate-400 italic">Chưa có hồ sơ nào trong thư mục này.</td></tr>`;
+    if (pagBar) pagBar.classList.add("hidden");
     return;
+  }
+
+  const totalCount = Number(count || data.length);
+  const totalPages = Math.max(1, Math.ceil(totalCount / FOLDER_PAGE_SIZE));
+  if (pagBar) {
+    pagBar.classList.toggle("hidden", totalPages <= 1);
+    const infoEl = document.getElementById("folder-page-info");
+    const prevBtn = document.getElementById("folder-prev-btn");
+    const nextBtn = document.getElementById("folder-next-btn");
+    if (infoEl) infoEl.innerText = `Trang ${folderCurrentPage} / ${totalPages} (Tổng ${totalCount} hồ sơ)`;
+    if (prevBtn) prevBtn.disabled = folderCurrentPage <= 1;
+    if (nextBtn) nextBtn.disabled = folderCurrentPage >= totalPages;
   }
 
   data.forEach(item => {

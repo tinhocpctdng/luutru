@@ -61,6 +61,14 @@ function safeUrl(rawUrl) {
   return "#";
 }
 
+// Chống Excel Formula Injection khi xuất tệp .xlsx
+function sanitizeExcelCell(val) {
+  if (val === null || val === undefined) return "";
+  if (typeof val === "number" || typeof val === "boolean") return val;
+  const str = String(val);
+  return /^[=+\-@\t\r]/.test(str) ? "'" + str : str;
+}
+
 // Chuyển tên có dấu thành slug thư mục
 function toSlug(str) {
   return String(str || "").toLowerCase()
