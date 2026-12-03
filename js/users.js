@@ -87,7 +87,7 @@ function renderUsersTable(usersList) {
       <td class="p-3.5 text-slate-600">${user.role === "admin" ? '<span class="text-slate-400 italic">- Ban Giám Hiệu -</span>' : escapeHTML(user.department)}</td>
       <td class="p-3.5">${roleLabel}${extraPos}</td>
       <td class="p-3.5 text-right space-x-1.5 whitespace-nowrap">
-        <button data-id="${safeUid}" data-name="${escapeHTML(user.full_name)}" data-dept="${escapeHTML(user.department)}" data-role="${escapeHTML(user.role)}" data-pos="${escapeHTML(user.position || "none")}"
+        <button data-id="${safeUid}" data-name="${escapeHTML(user.full_name)}" data-dept="${escapeHTML(user.department)}" data-role="${escapeHTML(user.role)}" data-pos="${escapeHTML(user.position || "none")}" data-otp-email="${escapeHTML(user.otp_email || "")}"
                 onclick="openEditModalFromBtn(this)"
                 class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1 rounded-lg text-xs font-semibold transition">Sửa</button>
         ${user.id !== currentUser.id ? `<button data-id="${safeUid}" data-name="${escapeHTML(user.full_name)}" data-code="${escapeHTML(displayCode || "N/A")}" onclick="openResetPasswordModalFromBtn(this)" class="bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 px-2.5 py-1 rounded-lg text-xs font-semibold transition">Cấp lại MK</button>` : ""}
@@ -150,7 +150,8 @@ function formatUsersForExcel(users) {
     "Họ và tên": sanitizeExcelCell(user.full_name),
     "Tổ bộ môn": sanitizeExcelCell(user.role === "admin" ? "Không áp dụng" : user.department),
     "Quyền hạn": sanitizeExcelCell(getRoleLabel(user.role)),
-    "Chức vụ kiêm nhiệm": sanitizeExcelCell(getPositionLabel(user.position))
+    "Chức vụ kiêm nhiệm": sanitizeExcelCell(getPositionLabel(user.position)),
+    "Gmail OTP": sanitizeExcelCell(user.otp_email || "")
   }));
 }
 
@@ -231,16 +232,19 @@ function openEditModalFromBtn(btn) {
     btn.getAttribute("data-name"),
     btn.getAttribute("data-dept"),
     btn.getAttribute("data-role"),
-    btn.getAttribute("data-pos")
+    btn.getAttribute("data-pos"),
+    btn.getAttribute("data-otp-email") || ""
   );
 }
 
-function openEditModal(id, name, dept, role, pos) {
+function openEditModal(id, name, dept, role, pos, otpEmail = "") {
   document.getElementById("edit_user_id").value = id;
   document.getElementById("edit_full_name").value = name;
   document.getElementById("edit_department").value = dept;
   document.getElementById("edit_role").value = role;
   document.getElementById("edit_position").value = pos || "none";
+  const otpEl = document.getElementById("edit_otp_email");
+  if (otpEl) otpEl.value = otpEmail || "";
   document.getElementById("edit-user-modal").classList.remove("hidden");
   document.getElementById("edit_department").disabled = role === "admin";
 }
@@ -344,12 +348,16 @@ async function saveUserUpdate() {
   let department = document.getElementById("edit_department").value;
   const role = document.getElementById("edit_role").value;
   const position = document.getElementById("edit_position").value;
+  const otp_email = (document.getElementById("edit_otp_email")?.value || "").trim().toLowerCase() || null;
 
   if (role === "admin") department = "Không áp dụng";
   if (!full_name) return alert("Vui lòng nhập tên");
+  if (otp_email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(otp_email)) {
+    return alert("Định dạng Gmail OTP không hợp lệ!");
+  }
 
   const { error } = await client.from("profiles")
-    .update({ full_name, department, role, position })
+    .update({ full_name, department, role, position, otp_email })
     .eq("id", id);
 
   if (error) {
@@ -366,6 +374,8 @@ function openAddModal() {
   document.getElementById("add_password").value = "";
   document.getElementById("add_full_name").value = "";
   document.getElementById("add_position").value = "none";
+  const otpEl = document.getElementById("add_otp_email");
+  if (otpEl) otpEl.value = "";
   document.getElementById("add-user-modal").classList.remove("hidden");
   document.getElementById("add_department").disabled = document.getElementById("add_role").value === "admin";
 }
@@ -381,12 +391,16 @@ async function saveNewUser() {
   let department = document.getElementById("add_department").value;
   const role = document.getElementById("add_role").value;
   const position = document.getElementById("add_position").value;
+  const otp_email = (document.getElementById("add_otp_email")?.value || "").trim().toLowerCase() || null;
 
   if (role === "admin") department = "Không áp dụng";
   const btn = document.getElementById("btn-save-new-user");
 
   if (!teacherCode || !password || !full_name) {
     return alert("Vui lòng nhập đầy đủ Mã giáo viên, Mật khẩu và Họ tên!");
+  }
+  if (otp_email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(otp_email)) {
+    return alert("Định dạng Gmail OTP không hợp lệ!");
   }
   if (password.length < 6) {
     return alert("Mật khẩu phải có ít nhất 6 ký tự!");
@@ -417,6 +431,7 @@ async function saveNewUser() {
       department: department,
       role: role,
       position: position,
+      otp_email: otp_email,
       must_change_pw: true
     });
   }
@@ -488,6 +503,8 @@ async function importUsersFromExcel(e) {
         let dept = normalizeDepartmentName(row["Tổ bộ môn"]);
         const roleStr = row["Quyền hạn"] ? String(row["Quyền hạn"]).trim() : "Giáo viên";
         const posStr = row["Chức vụ kiêm nhiệm"] ? String(row["Chức vụ kiêm nhiệm"]).trim().toLowerCase() : "";
+        const rawOtpEmail = row["Gmail OTP"] || row["Email OTP"] || row["Gmail"] || "";
+        const otpEmail = rawOtpEmail ? String(rawOtpEmail).trim().toLowerCase() : null;
 
         if (!teacherCode || !fullName) continue;
 
@@ -514,15 +531,19 @@ async function importUsersFromExcel(e) {
           .maybeSingle();
 
         if (existingUser) {
+          const updateFields = {
+            email: teacherCode,
+            full_name: fullName,
+            department: dept,
+            role: role,
+            position: position
+          };
+          if (otpEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(otpEmail)) {
+            updateFields.otp_email = otpEmail;
+          }
           const { error: updateErr } = await client
             .from("profiles")
-            .update({
-              email: teacherCode,
-              full_name: fullName,
-              department: dept,
-              role: role,
-              position: position
-            })
+            .update(updateFields)
             .eq("id", existingUser.id);
 
           if (!updateErr) updatedCount++;
@@ -555,6 +576,7 @@ async function importUsersFromExcel(e) {
                 department: dept,
                 role: role,
                 position: position,
+                otp_email: (otpEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(otpEmail)) ? otpEmail : null,
                 must_change_pw: true
               });
             }
