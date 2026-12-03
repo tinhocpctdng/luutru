@@ -17,7 +17,7 @@ async function loadReviewSubmissions(resetPage = false) {
   const to = from + REVIEW_PAGE_SIZE - 1;
 
   let query = client.from("submissions")
-    .select("id, teacher_name, department, grade, week_no, title, status, file_url, submitted_at", { count: "exact" })
+    .select("id, teacher_name, department, grade, week_no, title, file_name, status, file_url, submitted_at", { count: "exact" })
     .is("deleted_at", null)
     .order("submitted_at", { ascending: false })
     .range(from, to);
@@ -82,7 +82,7 @@ async function loadReviewSubmissions(resetPage = false) {
         </span>
       </td>
       <td class="p-3.5 text-right space-x-2">
-        <a href="${safeUrl(item.file_url)}" target="_blank" rel="noopener noreferrer" class="text-blue-600 hover:underline font-medium">Xem file</a>
+        ${renderFileActionHtml(item, "Xem file")}
         ${item.status === "pending" && Number.isFinite(safeId) ? `<button onclick="approveSubmission(${safeId})" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3 py-1 rounded-lg shadow-xs transition">Duyệt</button>` : '<span class="text-xs text-slate-400 font-medium">Đã hoàn tất</span>'}
         ${userProfile.role === "admin" && Number.isFinite(safeId) ? `<button onclick="deleteReviewSubmission(${safeId})" class="bg-red-50 hover:bg-red-100 text-red-600 text-xs font-semibold px-2.5 py-1 rounded-lg transition">Xóa</button>` : ""}
       </td>

@@ -35,32 +35,60 @@ async function handleUpload(e) {
   if (!title) return alert("Vui lòng nhập tên bài học / tiêu đề hồ sơ!");
 
   const isSharedDoc = SHARED_CATEGORIES.includes(category);
+  const isConfidentialDoc = CONFIDENTIAL_CATEGORIES.includes(category);
 
   btn.disabled = true;
-  btn.innerText = "Đang đẩy tệp lên hệ thống...";
+  btn.innerText = isConfidentialDoc ? "Đang mã hóa & lưu vào kho bảo mật..." : "Đang đẩy tệp lên hệ thống...";
 
   try {
-    const base64Data = await readFileAsBase64(file);
     const { data: { session } } = await client.auth.getSession();
+    let finalFileUrl = "";
+    let storageLabel = "";
+    let uploadedDriveFileId = "";
+    let uploadedPrivatePath = "";
 
-    const formData = new URLSearchParams();
-    formData.append("fileName", file.name);
-    formData.append("mimeType", file.type || "application/octet-stream");
-    formData.append("fileData", base64Data);
-    formData.append("teacherName", userProfile.full_name);
-    formData.append("week", week_no);
-    formData.append("department", userProfile.department);
-    formData.append("category", category);
-    if (isSharedDoc) formData.append("isTemplate", "true");
-    formData.append("accessToken", session ? session.access_token : "");
+    if (isConfidentialDoc) {
+      // 4 mục mật: lưu trực tiếp vào Supabase Storage Private Bucket với tên UUID
+      const ext = String(file.name || "").split(".").pop().toLowerCase();
+      uploadedPrivatePath = `${category}/${currentUser.id}/${generateFileUuid()}.${ext}`;
 
-    const result = await postToAppsScriptWithRetry(formData, btn);
-    if (!result.success) throw new Error(result.error || "Lỗi Google Drive");
+      const { error: storageErr } = await client.storage
+        .from(CONFIDENTIAL_BUCKET)
+        .upload(uploadedPrivatePath, file, {
+          contentType: getMimeTypeByExt(ext),
+          upsert: false
+        });
 
-    const deptSlug = toSlug(userProfile.department);
-    const storageLabel = isSharedDoc
-      ? `00_cong-khai/${category}/${file.name}`
-      : `GoogleDrive/02_to-chuyen-mon/${deptSlug}/${category}`;
+      if (storageErr) {
+        throw new Error("Lỗi lưu kho bảo mật Supabase (hãy đảm bảo đã chạy SQL Bước 4): " + storageErr.message);
+      }
+
+      finalFileUrl = `sb-private://${uploadedPrivatePath}`;
+      storageLabel = `private/${uploadedPrivatePath}`;
+    } else {
+      // Các mục thông thường: lưu lên Google Drive qua Apps Script
+      const base64Data = await readFileAsBase64(file);
+      const formData = new URLSearchParams();
+      formData.append("fileName", file.name);
+      formData.append("mimeType", file.type || "application/octet-stream");
+      formData.append("fileData", base64Data);
+      formData.append("teacherName", userProfile.full_name);
+      formData.append("week", week_no);
+      formData.append("department", userProfile.department);
+      formData.append("category", category);
+      if (isSharedDoc) formData.append("isTemplate", "true");
+      formData.append("accessToken", session ? session.access_token : "");
+
+      const result = await postToAppsScriptWithRetry(formData, btn);
+      if (!result.success) throw new Error(result.error || "Lỗi Google Drive");
+
+      uploadedDriveFileId = result.fileId || "";
+      finalFileUrl = result.fileUrl;
+      const deptSlug = toSlug(userProfile.department);
+      storageLabel = isSharedDoc
+        ? `00_cong-khai/${category}/${file.name}`
+        : `GoogleDrive/02_to-chuyen-mon/${deptSlug}/${category}`;
+    }
 
     const { error: dbError } = await client.from("submissions").insert({
       teacher_id: currentUser.id,
@@ -71,17 +99,25 @@ async function handleUpload(e) {
       week_no: week_no ? parseInt(week_no, 10) : null,
       title: title,
       file_name: file.name,
-      file_url: result.fileUrl,
+      file_url: finalFileUrl,
       storage_path: storageLabel,
       status: isSharedDoc ? "approved" : "pending"
     });
 
     if (dbError) {
-      await rollbackDriveUpload(result.fileId, session ? session.access_token : "");
-      throw new Error("Lỗi lưu DB Supabase (đã thu hồi tệp trên Drive): " + dbError.message);
+      if (uploadedPrivatePath) {
+        await client.storage.from(CONFIDENTIAL_BUCKET).remove([uploadedPrivatePath]).catch(() => {});
+      } else if (uploadedDriveFileId) {
+        await rollbackDriveUpload(uploadedDriveFileId, session ? session.access_token : "");
+      }
+      throw new Error("Lỗi lưu DB Supabase (đã thu hồi tệp): " + dbError.message);
     }
 
-    alert("Đã nộp hồ sơ thành công vào Kho lưu trữ của nhà trường!");
+    alert(
+      isConfidentialDoc
+        ? "Đã nộp tài liệu mật vào Kho Bảo Mật (chỉ mở bằng liên kết tạm 60 giây)!"
+        : "Đã nộp hồ sơ thành công vào Kho lưu trữ của nhà trường!"
+    );
     fileInput.value = "";
     document.getElementById("doc_title").value = "";
     loadMySubmissions();
@@ -100,7 +136,7 @@ async function handleUpload(e) {
 // 2. Lấy danh sách hồ sơ cá nhân
 async function loadMySubmissions() {
   const { data } = await client.from("submissions")
-    .select("id, week_no, grade, title, submitted_at, status, file_url")
+    .select("id, week_no, grade, title, file_name, submitted_at, status, file_url")
     .eq("teacher_id", currentUser.id)
     .is("deleted_at", null)
     .order("submitted_at", { ascending: false })
@@ -129,7 +165,7 @@ async function loadMySubmissions() {
         </span>
       </td>
       <td class="p-3.5 text-right space-x-3">
-        <a href="${safeUrl(item.file_url)}" target="_blank" rel="noopener noreferrer" class="text-blue-600 hover:underline font-semibold">Tải về</a>
+        ${renderFileActionHtml(item, "Tải về")}
         ${item.status === "pending" && Number.isFinite(safeId) ? `<button onclick="deleteMySubmission(${safeId})" class="text-red-500 hover:underline text-xs font-semibold">Xóa</button>` : ""}
       </td>
     `;
@@ -151,24 +187,35 @@ async function deleteSubmissionAndDrive(id, confirmMessage) {
     return false;
   }
 
-  const fileId = extractDriveFileId(row.file_url);
-  if (fileId) {
-    try {
-      const { data: { session } } = await client.auth.getSession();
-      const formData = new URLSearchParams({
-        action: "deleteFile",
-        submissionId: String(id),
-        fileId: fileId,
-        accessToken: session ? session.access_token : ""
-      });
-      const driveRes = await postToAppsScriptWithRetry(formData, null, 2);
-      if (!driveRes.success) {
-        alert("Không thể xóa tệp trên Google Drive: " + (driveRes.error || "Lỗi máy chủ"));
+  if (isConfidentialStorageUrl(row.file_url)) {
+    const privatePath = extractPrivateStoragePath(row.file_url);
+    if (privatePath) {
+      const { error: rmErr } = await client.storage.from(CONFIDENTIAL_BUCKET).remove([privatePath]);
+      if (rmErr) {
+        alert("Không thể xóa tệp khỏi kho bảo mật Supabase: " + rmErr.message);
         return false;
       }
-    } catch (err) {
-      alert("Lỗi kết nối Google Drive khi xóa tệp: " + err.message);
-      return false;
+    }
+  } else {
+    const fileId = extractDriveFileId(row.file_url);
+    if (fileId) {
+      try {
+        const { data: { session } } = await client.auth.getSession();
+        const formData = new URLSearchParams({
+          action: "deleteFile",
+          submissionId: String(id),
+          fileId: fileId,
+          accessToken: session ? session.access_token : ""
+        });
+        const driveRes = await postToAppsScriptWithRetry(formData, null, 2);
+        if (!driveRes.success) {
+          alert("Không thể xóa tệp trên Google Drive: " + (driveRes.error || "Lỗi máy chủ"));
+          return false;
+        }
+      } catch (err) {
+        alert("Lỗi kết nối Google Drive khi xóa tệp: " + err.message);
+        return false;
+      }
     }
   }
 

@@ -208,7 +208,7 @@ async function reloadCurrentFolderNode(resetPage = false) {
   const to = from + FOLDER_PAGE_SIZE - 1;
 
   let query = client.from("submissions")
-    .select("id, teacher_name, department, grade, week_no, title, status, file_url, submitted_at", { count: "exact" })
+    .select("id, teacher_name, department, grade, week_no, title, file_name, status, file_url, submitted_at", { count: "exact" })
     .eq("category", categoryValue)
     .is("deleted_at", null)
     .order("submitted_at", { ascending: false })
@@ -258,7 +258,7 @@ async function reloadCurrentFolderNode(resetPage = false) {
         </span>
       </td>
       <td class="p-3.5 text-right">
-        <a href="${safeUrl(item.file_url)}" target="_blank" rel="noopener noreferrer" class="text-blue-600 hover:underline font-semibold">Mở tệp</a>
+        ${renderFileActionHtml(item, "Mở tệp")}
       </td>
     `;
     tbody.appendChild(tr);

@@ -98,6 +98,74 @@ function extractDriveFileId(url) {
   return "";
 }
 
+function isConfidentialStorageUrl(url) {
+  return String(url || "").startsWith("sb-private://");
+}
+
+function extractPrivateStoragePath(url) {
+  const str = String(url || "");
+  return str.startsWith("sb-private://") ? str.slice("sb-private://".length) : "";
+}
+
+function getMimeTypeByExt(ext) {
+  const map = {
+    pdf: "application/pdf",
+    doc: "application/msword",
+    docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    xls: "application/vnd.ms-excel",
+    xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ppt: "application/vnd.ms-powerpoint",
+    pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+  };
+  return map[String(ext || "").toLowerCase()] || "application/octet-stream";
+}
+
+function generateFileUuid() {
+  if (typeof crypto !== "undefined" && crypto.randomUUID) return crypto.randomUUID();
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => {
+    const r = Math.random() * 16 | 0;
+    return (c === "x" ? r : (r & 0x3 | 0x8)).toString(16);
+  });
+}
+
+// Mở tệp hồ sơ: tự động cấp Signed URL 60 giây cho tệp mật trên Supabase Storage
+async function openSubmissionFileFromBtn(btn) {
+  const rawUrl = btn.getAttribute("data-url") || "";
+  const fileName = btn.getAttribute("data-name") || "";
+  if (!isConfidentialStorageUrl(rawUrl)) {
+    window.open(safeUrl(rawUrl), "_blank", "noopener,noreferrer");
+    return;
+  }
+
+  const privatePath = extractPrivateStoragePath(rawUrl);
+  const originalText = btn.innerText;
+  btn.disabled = true;
+  btn.innerText = "Đang cấp link...";
+
+  try {
+    const { data, error } = await client.storage
+      .from(CONFIDENTIAL_BUCKET)
+      .createSignedUrl(privatePath, 60, { download: fileName || true });
+
+    if (error || !data || !data.signedUrl) {
+      throw new Error(error ? error.message : "Không thể tạo liên kết tải tạm thời");
+    }
+    window.open(data.signedUrl, "_blank", "noopener,noreferrer");
+  } catch (err) {
+    alert("Không thể mở tài liệu mật: " + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.innerText = originalText;
+  }
+}
+
+function renderFileActionHtml(item, label = "Mở tệp") {
+  if (isConfidentialStorageUrl(item.file_url)) {
+    return `<button type="button" data-url="${escapeHTML(item.file_url)}" data-name="${escapeHTML(item.file_name || item.title || "tai-lieu")}" onclick="openSubmissionFileFromBtn(this)" class="text-blue-600 hover:underline font-semibold inline-flex items-center gap-1" title="Liên kết bảo mật có hiệu lực 60 giây">🔒 ${escapeHTML(label)}</button>`;
+  }
+  return `<a href="${safeUrl(item.file_url)}" target="_blank" rel="noopener noreferrer" class="text-blue-600 hover:underline font-semibold">${escapeHTML(label)}</a>`;
+}
+
 // Tự động cuộn mượt tới vùng nội dung bên phải khi chọn mục ở cây thư mục bên trái
 function scrollToRightContent() {
   const rightPanel = document.getElementById("right-content-area");

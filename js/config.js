@@ -43,6 +43,8 @@ const POSITION_LABELS = {
 };
 
 const SHARED_CATEGORIES = ["van-ban-chi-dao", "quy-che", "bieu-mau"];
+const CONFIDENTIAL_CATEGORIES = ["de-thi", "kiem-tra-noi-bo", "nhan-su", "ke-toan"];
+const CONFIDENTIAL_BUCKET = "confidential-docs";
 
 // Cấu hình danh mục nộp hồ sơ theo quyền hạn
 const CATEGORY_GROUPS = [
