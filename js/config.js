@@ -4,7 +4,7 @@
 const SUPABASE_URL = "https://kprcbeqbwsslbojedmvr.supabase.co";
 const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtwcmNiZXFid3NzbGJvamVkbXZyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNjQ5ODUsImV4cCI6MjEwOTg0MDk4NX0.qYqQojqnXJrpfCzrKYKgRezAlqEpq2Us5RRhGyD65b4";
 const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxUdZgK7dYQFhJIUmhQRlDR8N1o9zjyw_A58qudOPxRVBqYjsGzpKCH8x8kffUefNfS/exec";
-const SUPER_ADMIN_EMAIL = "vulongdng@gmail.com";
+const SUPER_ADMIN_EMAILS = ["vulongdng@gmail.com", "admin@noibo.edu.vn"];
 
 const IDLE_TIMEOUT_MS = 15 * 60 * 1000; // Tự đăng xuất sau 15 phút không thao tác
 const MAX_FILE_SIZE_BYTES = 25 * 1024 * 1024; // 25MB

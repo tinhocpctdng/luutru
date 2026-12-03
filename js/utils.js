@@ -3,7 +3,8 @@
 // ==========================================
 
 function isSuperAdmin() {
-  return Boolean(currentUser && currentUser.email === SUPER_ADMIN_EMAIL);
+  if (!currentUser || !currentUser.email) return false;
+  return SUPER_ADMIN_EMAILS.includes(String(currentUser.email).trim().toLowerCase());
 }
 
 // Ghép đuôi nội bộ ngầm để Supabase Auth xác thực bằng Mã GV
