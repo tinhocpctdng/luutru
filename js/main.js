@@ -38,8 +38,21 @@ async function initApplication() {
   document.getElementById("user-name").innerText = userProfile.full_name;
 
   // Bắt buộc đổi mật khẩu khi đăng nhập lần đầu (trừ Admin gốc)
+  const changedInAuthMeta =
+    currentUser.user_metadata && currentUser.user_metadata.must_change_pw === false;
+
   if (userProfile.must_change_pw === true && !isSuperAdmin()) {
-    openPasswordModal(true);
+    if (changedInAuthMeta) {
+      // Tự đồng bộ lại cờ must_change_pw trong bảng profiles nếu lần trước bị RLS chặn
+      client.rpc("complete_first_password_change").then(({ error }) => {
+        if (error) {
+          client.from("profiles").update({ must_change_pw: false }).eq("id", currentUser.id);
+        }
+      });
+      userProfile.must_change_pw = false;
+    } else {
+      openPasswordModal(true);
+    }
   }
 
   // Tạo chữ viết tắt cho Avatar tròn trên Header

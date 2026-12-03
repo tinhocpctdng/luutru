@@ -314,7 +314,7 @@ async function saveNewUser() {
     email: authEmail,
     password: password,
     options: {
-      data: { full_name, department, role, position }
+      data: { full_name, department, role, position, must_change_pw: true }
     }
   });
 
@@ -451,7 +451,7 @@ async function importUsersFromExcel(e) {
             email: authEmail,
             password: password,
             options: {
-              data: { full_name: fullName, department: dept, role: role, position: position }
+              data: { full_name: fullName, department: dept, role: role, position: position, must_change_pw: true }
             }
           });
 

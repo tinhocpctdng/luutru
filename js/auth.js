@@ -97,10 +97,26 @@ async function saveNewPassword() {
   btn.disabled = true;
   btn.innerText = "Đang lưu...";
 
-  const { error } = await client.auth.updateUser({ password: p1 });
-  if (!error && userProfile) {
-    await client.from("profiles").update({ must_change_pw: false }).eq("id", currentUser.id);
-    userProfile.must_change_pw = false;
+  const { data: updatedAuth, error } = await client.auth.updateUser({
+    password: p1,
+    data: { must_change_pw: false, pw_changed_at: new Date().toISOString() }
+  });
+
+  if (!error) {
+    if (updatedAuth && updatedAuth.user) {
+      currentUser = updatedAuth.user;
+    }
+    if (userProfile) {
+      // Ưu tiên gọi RPC SECURITY DEFINER (không bao giờ bị RLS chặn ngầm 0 dòng)
+      const { error: rpcErr } = await client.rpc("complete_first_password_change");
+      if (rpcErr) {
+        await client
+          .from("profiles")
+          .update({ must_change_pw: false })
+          .eq("id", currentUser.id);
+      }
+      userProfile.must_change_pw = false;
+    }
     isForcedPasswordChange = false;
   }
 
