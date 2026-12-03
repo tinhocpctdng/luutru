@@ -273,7 +273,7 @@
                 </h2>
               </div>
               <div class="flex flex-wrap items-center gap-2 self-start md:self-auto">
-                <select id="folder_filter_department" onchange="reloadCurrentFolderNode()" class="hidden border border-slate-300 px-3 py-2 rounded-xl text-xs sm:text-sm bg-white font-medium text-slate-700 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                <select id="folder_filter_department" onchange="reloadCurrentFolderNode(true)" class="hidden border border-slate-300 px-3 py-2 rounded-xl text-xs sm:text-sm bg-white font-medium text-slate-700 focus:ring-2 focus:ring-blue-500 focus:outline-none">
                   <option value="all">Tất cả các tổ (14 tổ)</option>
                 </select>
 
@@ -298,6 +298,13 @@
                 <tbody id="folder-docs-body" class="divide-y divide-slate-100"></tbody>
               </table>
             </div>
+            <div id="folder-pagination" class="hidden mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+              <span id="folder-page-info">Trang 1</span>
+              <div class="flex items-center gap-2">
+                <button type="button" id="folder-prev-btn" onclick="changeFolderPage(-1)" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-semibold text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed">← Trước</button>
+                <button type="button" id="folder-next-btn" onclick="changeFolderPage(1)" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-semibold text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed">Sau →</button>
+              </div>
+            </div>
           </section>
 
           <!-- TAB 4: DUYỆT BÀI (BGH và Tổ trưởng) -->
@@ -309,11 +316,11 @@
               </div>
 
               <div class="flex flex-wrap items-center gap-2">
-                <select id="filter_department" onchange="loadReviewSubmissions()" class="border border-slate-300 p-2 rounded-xl text-sm bg-white">
+                <select id="filter_department" onchange="loadReviewSubmissions(true)" class="border border-slate-300 p-2 rounded-xl text-sm bg-white">
                   <option value="all">Tất cả các tổ bộ môn</option>
                 </select>
-                <input type="number" id="filter_week" min="1" max="52" placeholder="Lọc Tuần..." onchange="loadReviewSubmissions()" class="border border-slate-300 p-2 rounded-xl text-sm bg-white w-28">
-                <select id="filter_status" onchange="loadReviewSubmissions()" class="border border-slate-300 p-2 rounded-xl text-sm bg-white font-medium text-slate-700">
+                <input type="number" id="filter_week" min="1" max="52" placeholder="Lọc Tuần..." onchange="loadReviewSubmissions(true)" class="border border-slate-300 p-2 rounded-xl text-sm bg-white w-28">
+                <select id="filter_status" onchange="loadReviewSubmissions(true)" class="border border-slate-300 p-2 rounded-xl text-sm bg-white font-medium text-slate-700">
                   <option value="all">Tất cả trạng thái</option>
                   <option value="pending">⏳ Chờ duyệt</option>
                   <option value="approved">✅ Đã duyệt</option>
@@ -343,6 +350,13 @@
                 </thead>
                 <tbody id="review-body" class="divide-y divide-slate-100"></tbody>
               </table>
+            </div>
+            <div id="review-pagination" class="hidden mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+              <span id="review-page-info">Trang 1</span>
+              <div class="flex items-center gap-2">
+                <button type="button" id="review-prev-btn" onclick="changeReviewPage(-1)" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-semibold text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed">← Trước</button>
+                <button type="button" id="review-next-btn" onclick="changeReviewPage(1)" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-semibold text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed">Sau →</button>
+              </div>
             </div>
           </section>
 
