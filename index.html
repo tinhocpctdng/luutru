@@ -62,11 +62,16 @@
           <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Mật khẩu</label>
           <input type="password" id="password" placeholder="••••••••" autocomplete="current-password" required
                  class="w-full px-4 py-3 rounded-xl border border-slate-300 bg-slate-50/50 focus:bg-white focus:ring-2 focus:ring-blue-600 focus:border-blue-600 focus:outline-none transition text-sm">
-          <label class="inline-flex items-center gap-2 mt-2 text-xs font-medium text-slate-600 cursor-pointer select-none">
-            <input type="checkbox" id="show_login_password" onchange="togglePasswordVisibility(['password'], 'show_login_password')"
-                   class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer">
-            <span>Hiện mật khẩu</span>
-          </label>
+          <div class="flex items-center justify-between mt-2">
+            <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-600 cursor-pointer select-none">
+              <input type="checkbox" id="show_login_password" onchange="togglePasswordVisibility(['password'], 'show_login_password')"
+                     class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer">
+              <span>Hiện mật khẩu</span>
+            </label>
+            <button type="button" onclick="openForgotPasswordModal()" class="text-xs font-semibold text-blue-600 hover:text-blue-800 hover:underline">
+              Quên mật khẩu?
+            </button>
+          </div>
         </div>
         <button type="submit" id="btn-login"
                 class="w-full bg-gradient-to-r from-blue-700 to-blue-600 hover:from-blue-800 hover:to-blue-700 text-white font-semibold py-3 rounded-xl shadow-lg shadow-blue-600/25 transition duration-200 mt-2">
@@ -85,6 +90,73 @@
     <footer class="w-full text-center text-xs text-slate-300/80 pt-4 pb-1">
       © 2026 Trường THPT Phan Châu Trinh • Đà Nẵng — Hệ thống quản lý &amp; lưu trữ hồ sơ chuyên môn
     </footer>
+  </div>
+
+  <!-- MODAL QUÊN MẬT KHẨU QUA EMAIL OTP (CHO TẤT CẢ TÀI KHOẢN) -->
+  <div id="forgot-pw-modal" class="hidden fixed inset-0 bg-slate-900/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 border border-slate-200">
+      <div class="text-center mb-4">
+        <div class="mx-auto w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mb-3">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
+        </div>
+        <h3 class="text-lg font-bold text-slate-900">Khôi phục mật khẩu qua Gmail</h3>
+        <p id="forgot-pw-desc" class="text-xs text-slate-500 mt-1 leading-relaxed">
+          Nhập Mã giáo viên (hoặc Email quản trị) để nhận mã OTP 6 chữ số gửi về Gmail thật đã đăng ký.
+        </p>
+      </div>
+
+      <!-- Bước 1: Nhập Mã GV -->
+      <div id="forgot-step-1" class="space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Mã giáo viên / Email tài khoản</label>
+          <input type="text" id="forgot_teacher_code" placeholder="VD: TH08 hoặc vulongdng@gmail.com"
+                 class="w-full border border-slate-300 p-2.5 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none">
+        </div>
+        <button type="button" id="btn-send-forgot-otp" onclick="requestForgotPasswordOtp()"
+                class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 rounded-xl text-sm shadow-sm transition">
+          Gửi mã OTP về Gmail
+        </button>
+      </div>
+
+      <!-- Bước 2: Nhập OTP & Mật khẩu mới -->
+      <div id="forgot-step-2" class="hidden space-y-3.5">
+        <div id="forgot-otp-banner" class="bg-blue-50 border border-blue-200 text-blue-800 text-xs rounded-xl p-3 leading-relaxed"></div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label class="block text-xs font-bold text-slate-600">Mã OTP (6 chữ số)</label>
+            <button type="button" id="btn-resend-forgot-otp" onclick="requestForgotPasswordOtp(true)" class="text-xs font-semibold text-blue-600 hover:underline">Gửi lại mã</button>
+          </div>
+          <input type="text" id="forgot_otp_code" maxlength="6" inputmode="numeric" placeholder="Nhập 6 số..."
+                 class="w-full text-center tracking-[0.4em] text-lg font-bold border border-slate-300 p-2.5 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none">
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Mật khẩu mới (tối thiểu 6 ký tự)</label>
+          <input type="password" id="forgot_new_password" placeholder="Nhập mật khẩu mới..."
+                 class="w-full border border-slate-300 p-2.5 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Nhập lại mật khẩu mới</label>
+          <input type="password" id="forgot_confirm_password" placeholder="Xác nhận mật khẩu mới..."
+                 class="w-full border border-slate-300 p-2.5 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none">
+        </div>
+        <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-600 cursor-pointer select-none">
+          <input type="checkbox" id="show_forgot_pw" onchange="togglePasswordVisibility(['forgot_new_password', 'forgot_confirm_password'], 'show_forgot_pw')"
+                 class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer">
+          <span>Hiện mật khẩu</span>
+        </label>
+
+        <button type="button" id="btn-confirm-forgot-otp" onclick="confirmForgotPasswordOtp()"
+                class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 rounded-xl text-sm shadow-sm transition">
+          Xác nhận &amp; Đặt lại mật khẩu
+        </button>
+      </div>
+
+      <div class="mt-4 pt-3 border-t border-slate-100 flex justify-end">
+        <button type="button" onclick="closeForgotPasswordModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-sm font-semibold">Đóng</button>
+      </div>
+    </div>
   </div>
 
   <!-- MÀN HÌNH CHÍNH (SAU KHI ĐĂNG NHẬP) -->
@@ -487,6 +559,10 @@
                 <option value="doan">Cán bộ Đoàn / Công đoàn (Bí thư, Phó bí thư...)</option>
               </select>
             </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Gmail thật nhận OTP khôi phục mật khẩu</label>
+              <input type="email" id="edit_otp_email" placeholder="VD: giaovien@gmail.com" class="w-full border border-slate-300 p-2.5 rounded-xl text-sm">
+            </div>
           </div>
 
           <div class="mt-6 flex justify-end space-x-2.5">
@@ -535,6 +611,10 @@
                 <option value="gvcn">Giáo viên chủ nhiệm (GVCN)</option>
                 <option value="doan">Cán bộ Đoàn / Công đoàn (Bí thư, Phó bí thư...)</option>
               </select>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Gmail thật nhận OTP khôi phục mật khẩu</label>
+              <input type="email" id="add_otp_email" placeholder="VD: giaovien@gmail.com" class="w-full border border-slate-300 p-2.5 rounded-xl text-sm">
             </div>
           </div>
 
@@ -591,6 +671,10 @@
             <div>
               <label class="block text-xs font-bold text-slate-600 mb-1">Nhập lại mật khẩu mới</label>
               <input type="password" id="confirm_password" class="w-full border border-slate-300 p-2.5 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none">
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Gmail thật nhận OTP khi quên mật khẩu</label>
+              <input type="email" id="profile_otp_email" placeholder="VD: giaovien@gmail.com" class="w-full border border-slate-300 p-2.5 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none">
             </div>
             <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-600 cursor-pointer select-none">
               <input type="checkbox" id="show_new_password" onchange="togglePasswordVisibility(['new_password', 'confirm_password'], 'show_new_password')"
